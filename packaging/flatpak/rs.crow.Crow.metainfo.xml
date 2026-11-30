@@ -60,6 +60,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.12" date="2026-11-30">
+      <description>
+        <p>Crow 0.8.12: Native PuTTY (.ppk) key support and numeric GUI font size selector.</p>
+        <ul>
+          <li>Native PuTTY Private Key (.ppk v2 and v3) discovery and enrollment for Ed25519 and RSA (GH#9, ERR-261)</li>
+          <li>Switch GUI font size from discrete enum options to numeral integer input in settings (GH#3)</li>
+          <li>Extend GUI zoom shortcuts (Ctrl+/Ctrl-) range from 8 pt to 24 pt for 4K / HiDPI displays</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.11" date="2026-11-28">
       <description>
         <p>Crow 0.8.11: Light mode, authentic DEC UNIX CDE retro theme, and disk partition drill-down quick view.</p>

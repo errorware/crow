@@ -1505,7 +1505,7 @@ dependencies = [
 
 [[package]]
 name = "crow-rs"
-version = "0.8.11"
+version = "0.8.12"
 dependencies = [
  "alacritty_terminal",
  "argon2",
