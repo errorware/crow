@@ -1,4 +1,5 @@
 pub mod deploy;
+pub mod ppk;
 
 use std::path::{Path, PathBuf};
 use chrono::Utc;
@@ -278,6 +279,55 @@ pub fn scan_directory(dir_path: &Path, enrolled_keys: &[SshKeyRecord]) -> Vec<Di
         }
     }
 
+    // 3. Process .ppk (PuTTY Private Key) files
+    for path in entries.iter().filter(|p| p.extension().map_or(false, |ext| ext.eq_ignore_ascii_case("ppk"))) {
+        if let Ok(ppk_key) = ppk::parse_ppk_file(path) {
+            let fingerprint = ppk_key.public_key.fingerprint(HashAlg::Sha256).to_string();
+            if seen_fps.contains(&fingerprint) {
+                continue;
+            }
+            seen_fps.insert(fingerprint.clone());
+
+            let is_encrypted = !ppk_key.encryption.eq_ignore_ascii_case("none");
+            let base_algo = format_algorithm_label(&ppk_key.public_key.algorithm());
+            let algo_str = if is_encrypted {
+                format!("{base_algo} (PuTTY Encrypted)")
+            } else {
+                format!("{base_algo} (PuTTY)")
+            };
+
+            let comment = ppk_key.comment.clone();
+            let pub_key_str = ppk_key.public_key_openssh.clone();
+
+            let enrolled = enrolled_keys.iter().find(|k| k.fingerprint == fingerprint);
+            let is_enrolled = enrolled.is_some();
+            let enrolled_id = enrolled.map(|k| k.id.clone());
+
+            let file_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("putty_key");
+            let suggested_name = if let Some(ref c) = comment {
+                if c.contains('@') {
+                    c.clone()
+                } else {
+                    file_stem.to_string()
+                }
+            } else {
+                file_stem.to_string()
+            };
+
+            results.push(DiscoveredKey {
+                file_path: path.display().to_string(),
+                public_key: pub_key_str,
+                fingerprint,
+                algorithm: algo_str,
+                comment,
+                has_private_key: true,
+                is_enrolled,
+                enrolled_id,
+                suggested_name,
+            });
+        }
+    }
+
     // Sort: unimported first, then by name
     results.sort_by(|a, b| {
         match (a.is_enrolled, b.is_enrolled) {
@@ -439,6 +489,63 @@ mod tests {
         assert_eq!(discovered.len(), 1);
         assert!(discovered[0].is_enrolled);
         assert!(discovered[0].has_private_key);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_scan_directory_discovers_ppk_keys() {
+        let temp_dir = std::env::temp_dir().join(format!("crow_test_ppk_scan_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let ppk_content = "PuTTY-User-Key-File-2: ssh-ed25519\n\
+Encryption: none\n\
+Comment: my-putty-server\n\
+Public-Lines: 1\n\
+AAAAC3NzaC1lZDI1NTE5AAAAIAOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4\n\
+Private-Lines: 1\n\
+AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n\
+Private-MAC: 0000000000000000000000000000000000000000\n";
+
+        let ppk_path = temp_dir.join("web_prod.ppk");
+        std::fs::write(&ppk_path, ppk_content).unwrap();
+
+        // 1. Initial scan finds the unenrolled PPK key
+        let discovered = scan_directory(&temp_dir, &[]);
+        assert_eq!(discovered.len(), 1);
+        let disc = &discovered[0];
+        assert_eq!(disc.suggested_name, "web_prod");
+        assert!(disc.algorithm.contains("PuTTY"));
+        assert!(disc.has_private_key);
+        assert!(!disc.is_enrolled);
+        assert!(disc.public_key.starts_with("ssh-ed25519 "));
+
+        // 2. Export/convert to OpenSSH format
+        let openssh_path = temp_dir.join("id_putty_web_prod");
+        let exported = ppk::export_ppk_to_openssh(&ppk_path, &openssh_path).unwrap();
+        assert!(openssh_path.exists());
+        assert!(openssh_path.with_extension("pub").exists());
+        assert_eq!(exported.comment(), "my-putty-server");
+
+        // 3. When enrolled, scan marks it enrolled
+        let record = SshKeyRecord {
+            id: "key-test-ppk".to_string(),
+            name: disc.suggested_name.clone(),
+            group_id: "fleet".to_string(),
+            public_key: disc.public_key.clone(),
+            fingerprint: disc.fingerprint.clone(),
+            algorithm: disc.algorithm.clone(),
+            comment: disc.comment.clone(),
+            private_key_path: Some(openssh_path.display().to_string()),
+            attached_servers: Vec::new(),
+            created_at: Utc::now().to_rfc3339(),
+            updated_at: Utc::now().to_rfc3339(),
+        };
+
+        let rescan = scan_directory(&temp_dir, &[record]);
+        assert_eq!(rescan.len(), 1);
+        assert!(rescan[0].is_enrolled);
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

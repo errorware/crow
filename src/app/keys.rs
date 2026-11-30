@@ -66,6 +66,26 @@ impl CrowApp {
         if let Some(disc) = key_opt {
             let target_group = group_id.unwrap_or("fleet");
             let id = format!("key-{}", &fingerprint.replace("SHA256:", "").chars().take(12).collect::<String>());
+
+            let mut final_priv_path = if disc.has_private_key { Some(disc.file_path.clone()) } else { None };
+            let mut warning_toast = None;
+
+            if disc.file_path.to_lowercase().ends_with(".ppk") {
+                let ppk_p = std::path::PathBuf::from(&disc.file_path);
+                let dest_dir = dirs::home_dir().map(|h| h.join(".ssh")).unwrap_or_else(|| ppk_p.parent().unwrap_or(std::path::Path::new(".")).to_path_buf());
+                let stem = ppk_p.file_stem().and_then(|s| s.to_str()).unwrap_or("putty_key");
+                let dest_priv = dest_dir.join(format!("id_putty_{stem}"));
+
+                match crate::keys::ppk::export_ppk_to_openssh(&ppk_p, &dest_priv) {
+                    Ok(_) => {
+                        final_priv_path = Some(dest_priv.display().to_string());
+                    }
+                    Err(e) => {
+                        warning_toast = Some(e);
+                    }
+                }
+            }
+
             let record = SshKeyRecord {
                 id,
                 name: disc.suggested_name,
@@ -74,7 +94,7 @@ impl CrowApp {
                 fingerprint: disc.fingerprint,
                 algorithm: disc.algorithm,
                 comment: disc.comment,
-                private_key_path: if disc.has_private_key { Some(disc.file_path) } else { None },
+                private_key_path: final_priv_path,
                 attached_servers: Vec::new(),
                 created_at: chrono::Utc::now().to_rfc3339(),
                 updated_at: chrono::Utc::now().to_rfc3339(),
@@ -84,7 +104,11 @@ impl CrowApp {
             if let Ok(db_guard) = db.lock() {
                 let _ = db_guard.upsert_ssh_key(&record);
             }
-            self.keys.toast = Some(t!("app-keys-enrolled-into-group", name = record.name, target_group = target_group));
+            if let Some(warn) = warning_toast {
+                self.keys.toast = Some(warn);
+            } else {
+                self.keys.toast = Some(t!("app-keys-enrolled-into-group", name = record.name, target_group = target_group));
+            }
             self.refresh_keys(cx);
         }
     }
