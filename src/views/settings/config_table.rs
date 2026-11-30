@@ -107,19 +107,6 @@ pub fn get_field_options(
     }
 
     match leaf {
-        "gui_font_size" => (
-            vec![
-                SettingOption { value: "10".into(), label: "10 pt".into(), desc: "Compact UI font size (83%)".into() },
-                SettingOption { value: "11".into(), label: "11 pt".into(), desc: "Small UI font size (92%)".into() },
-                SettingOption { value: "12".into(), label: "12 pt".into(), desc: "Default UI font size (100%)".into() },
-                SettingOption { value: "13".into(), label: "13 pt".into(), desc: "Medium UI font size (108%)".into() },
-                SettingOption { value: "14".into(), label: "14 pt".into(), desc: "Large UI font size (117%)".into() },
-                SettingOption { value: "15".into(), label: "15 pt".into(), desc: "Extra Large UI font size (125%)".into() },
-                SettingOption { value: "16".into(), label: "16 pt".into(), desc: "Huge UI font size (133%)".into() },
-            ],
-            None,
-            true,
-        ),
         "connect_timeout_sec" => (
             vec![
                 SettingOption { value: "5".into(), label: "5s".into(), desc: t!("settings-config-table-aggressive-timeout").into() },
@@ -672,77 +659,83 @@ pub fn render_config_section(
                                 .flex()
                                 .flex_col()
                                 .gap(px(4.0))
-                                .children(options.into_iter().enumerate().map(|(opt_idx, opt)| {
-                                    let is_active = display_val.eq_ignore_ascii_case(&opt.value)
-                                        || (is_bool && display_val.eq_ignore_ascii_case(&opt.label));
-                                    let app_opt = app.clone();
-                                    let row_id_opt = row.row_id.clone();
-                                    let val_opt = opt.value.clone();
-
+                                .child({
+                                    let has_options = !options.is_empty();
                                     div()
-                                        .id(ElementId::NamedInteger(format!("opt-{}", row.row_id).into(), opt_idx as u64))
-                                        .px(px(8.0))
-                                        .py(px(5.0))
-                                        .bg(if is_active { bg_row_selected() } else { hex_rgba(0, 0.0) })
-                                        .hover(|s| s.bg(bg_row_hover()))
-                                        .cursor_pointer()
                                         .flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .on_click(move |_ev, _window, cx| {
-                                            let rid = row_id_opt.clone();
-                                            let val_str = val_opt.clone();
-                                            app_opt.update(cx, |this, cx| {
-                                                if is_bool {
-                                                    let b = val_str == "true";
-                                                    this.update_config_field(&rid, serde_json::Value::Bool(b), cx);
-                                                } else if is_int {
-                                                    if let Ok(n) = val_str.parse::<i64>() {
-                                                        this.update_config_field(&rid, serde_json::Value::Number(serde_json::Number::from(n)), cx);
-                                                    }
-                                                } else {
-                                                    this.update_config_field(&rid, serde_json::Value::String(val_str), cx);
-                                                }
-                                                this.close_settings_dropdown(cx);
-                                            });
-                                        })
-                                        .child(
+                                        .flex_col()
+                                        .gap(px(4.0))
+                                        .children(options.into_iter().enumerate().map(|(opt_idx, opt)| {
+                                            let is_active = display_val.eq_ignore_ascii_case(&opt.value)
+                                                || (is_bool && display_val.eq_ignore_ascii_case(&opt.label));
+                                            let app_opt = app.clone();
+                                            let row_id_opt = row.row_id.clone();
+                                            let val_opt = opt.value.clone();
+
                                             div()
+                                                .id(ElementId::NamedInteger(format!("opt-{}", row.row_id).into(), opt_idx as u64))
+                                                .px(px(8.0))
+                                                .py(px(5.0))
+                                                .bg(if is_active { bg_row_selected() } else { hex_rgba(0, 0.0) })
+                                                .hover(|s| s.bg(bg_row_hover()))
+                                                .cursor_pointer()
                                                 .flex()
                                                 .items_center()
-                                                .gap(px(8.0))
+                                                .justify_between()
+                                                .on_click(move |_ev, _window, cx| {
+                                                    let rid = row_id_opt.clone();
+                                                    let val_str = val_opt.clone();
+                                                    app_opt.update(cx, |this, cx| {
+                                                        if is_bool {
+                                                            let b = val_str == "true";
+                                                            this.update_config_field(&rid, serde_json::Value::Bool(b), cx);
+                                                        } else if is_int {
+                                                            if let Ok(n) = val_str.parse::<i64>() {
+                                                                this.update_config_field(&rid, serde_json::Value::Number(serde_json::Number::from(n)), cx);
+                                                            }
+                                                        } else {
+                                                            this.update_config_field(&rid, serde_json::Value::String(val_str), cx);
+                                                        }
+                                                        this.close_settings_dropdown(cx);
+                                                    });
+                                                })
                                                 .child(
                                                     div()
-                                                        .font_family(FONT_MONO)
-                                                        .text_size(font_px(10.5))
-                                                        .font_weight(if is_active { FontWeight::BOLD } else { FontWeight::NORMAL })
-                                                        .text_color(if is_active { theme().ok } else { text_primary() })
-                                                        .child(opt.label),
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap(px(8.0))
+                                                        .child(
+                                                            div()
+                                                                .font_family(FONT_MONO)
+                                                                .text_size(font_px(10.5))
+                                                                .font_weight(if is_active { FontWeight::BOLD } else { FontWeight::NORMAL })
+                                                                .text_color(if is_active { theme().ok } else { text_primary() })
+                                                                .child(opt.label),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .font_family(FONT_MONO)
+                                                                .text_size(font_px(9.5))
+                                                                .text_color(text_fainter())
+                                                                .child(format!("· {}", opt.desc)),
+                                                        ),
                                                 )
-                                                .child(
+                                                .children(is_active.then(|| {
                                                     div()
                                                         .font_family(FONT_MONO)
-                                                        .text_size(font_px(9.5))
-                                                        .text_color(text_fainter())
-                                                        .child(format!("· {}", opt.desc)),
-                                                ),
-                                        )
-                                        .children(is_active.then(|| {
-                                            div()
-                                                .font_family(FONT_MONO)
-                                                .text_size(font_px(10.0))
-                                                .text_color(theme().ok)
-                                                .child("✓")
+                                                        .text_size(font_px(10.0))
+                                                        .text_color(theme().ok)
+                                                        .child("✓")
+                                                }))
                                         }))
-                                }))
-                                .children(allow_custom.then(|| {
-                                    div()
-                                        .mt(px(4.0))
-                                        .pt(px(6.0))
-                                        .border_t_1()
-                                        .border_color(border_panel())
-                                        .flex()
-                                        .items_center()
+                                        .children(allow_custom.then(|| {
+                                            let mut custom_row = div();
+                                            if has_options {
+                                                custom_row = custom_row.mt(px(4.0)).pt(px(6.0)).border_t_1().border_color(border_panel());
+                                            }
+                                            custom_row
+                                                .flex()
+                                                .items_center()
                                         .gap(px(8.0))
                                         .child(
                                             div()
@@ -805,8 +798,9 @@ pub fn render_config_section(
                                                 }),
                                         )
                                 }))
-                        }))
+                        })
                 }))
+        }))
         )
         // Bottom Action Bar: Reset Section and Save Buttons
         .child(

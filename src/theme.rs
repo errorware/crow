@@ -594,7 +594,7 @@ pub fn font_px(pixels: f32) -> Rems {
 /// Updates the theme's font sizes and the application font scale based on GUI font size (12 pt base).
 pub fn update_theme_font_size(gui_font_size: f32, cx: &mut App) {
     use gpui_kit::component::theme::Theme;
-    let scale = (gui_font_size / 12.0).clamp(0.8, 2.0);
+    let scale = (gui_font_size / 12.0).clamp(0.66, 2.0);
     set_font_scale(scale);
     let theme = Theme::global_mut(cx);
     theme.font_size = px(16.0 * scale);

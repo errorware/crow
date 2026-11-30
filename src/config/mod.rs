@@ -133,7 +133,7 @@ impl CrowConfigManager {
         };
         // Keys added to an existing section later go inside it: a second
         // [appearance] header would make the file invalid TOML.
-        let text = add_missing_key(&text, "appearance", "gui_font_size", "gui_font_size = \"12\"");
+        let text = add_missing_key(&text, "appearance", "gui_font_size", "gui_font_size = 12");
         let text = add_missing_key(&text, "appearance", "terminal_font_size", "terminal_font_size = 13");
         let text = add_missing_key(&text, "appearance", "start_maximized", "start_maximized = false");
         let text = add_missing_key(&text, "appearance", "language", "language = \"en\"");

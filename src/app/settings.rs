@@ -76,9 +76,9 @@ impl CrowApp {
         });
     }
 
-    /// The GUI base font size (Personalisation), 10–20 points (default 12).
+    /// The GUI base font size (Personalisation), 8–24 points (default 12).
     pub fn gui_font_size(&self) -> f32 {
-        self.config.saved_int("appearance.gui_font_size").map_or(12.0, |v| (v as f32).clamp(10.0, 20.0))
+        self.config.saved_int("appearance.gui_font_size").map_or(12.0, |v| (v as f32).clamp(8.0, 24.0))
     }
 
     /// The scale factor for the GUI based on `gui_font_size` (12.0 = 1.0).
@@ -88,8 +88,8 @@ impl CrowApp {
 
     /// Pushes a new GUI font size into config and saves immediately.
     pub fn set_gui_font_size(&mut self, size: f32, cx: &mut Context<Self>) {
-        let size_str = format!("{:.0}", size.clamp(10.0, 20.0));
-        self.update_config_field("appearance.gui_font_size", serde_json::Value::String(size_str), cx);
+        let size_int = size.clamp(8.0, 24.0).round() as i64;
+        self.update_config_field("appearance.gui_font_size", serde_json::Value::Number(serde_json::Number::from(size_int)), cx);
     }
 
     /// The terminal's font size (Personalisation), 9–24 points.
@@ -211,10 +211,10 @@ impl CrowApp {
 mod tests {
     #[test]
     fn test_gui_font_size_default_and_clamping() {
-        let clamp_size = |val: Option<i64>| val.map_or(12.0, |v| (v as f32).clamp(10.0, 20.0));
+        let clamp_size = |val: Option<i64>| val.map_or(12.0, |v| (v as f32).clamp(8.0, 24.0));
         assert_eq!(clamp_size(None), 12.0);
-        assert_eq!(clamp_size(Some(8)), 10.0);
-        assert_eq!(clamp_size(Some(25)), 20.0);
+        assert_eq!(clamp_size(Some(6)), 8.0);
+        assert_eq!(clamp_size(Some(25)), 24.0);
         assert_eq!(clamp_size(Some(14)), 14.0);
         let default_scale = clamp_size(None) / 12.0;
         assert_eq!(default_scale, 1.0);

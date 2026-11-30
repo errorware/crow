@@ -334,13 +334,13 @@ impl CrowApp {
             self.open_topology(cx);
         } else if (key == "=" || key == "+") && is_mod {
             let current = self.gui_font_size();
-            if current < 20.0 {
+            if current < 24.0 {
                 self.set_gui_font_size(current + 1.0, cx);
             }
             return true;
         } else if (key == "-" || key == "_") && is_mod {
             let current = self.gui_font_size();
-            if current > 10.0 {
+            if current > 8.0 {
                 self.set_gui_font_size(current - 1.0, cx);
             }
             return true;
