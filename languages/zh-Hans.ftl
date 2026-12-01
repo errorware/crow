@@ -1,7 +1,7 @@
 ### name: Simplified Chinese
 ### native: 简体中文
 ### author: Crow (first translation; corrections welcome)
-### crow: 0.8.12
+### crow: 0.8.13
 ### font: Noto Sans CJK SC, PingFang SC, Microsoft YaHei
 
 ## Tests (ERR-171)

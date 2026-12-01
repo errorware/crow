@@ -60,6 +60,15 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.13" date="2026-12-01">
+      <description>
+        <p>Crow 0.8.13: Complete Simplified Chinese (zh-Hans) language pack and multi-font CJK fallback support.</p>
+        <ul>
+          <li>Add complete Simplified Chinese (简体中文) language pack covering all 3,586 messages (GH#10)</li>
+          <li>Support comma-separated language pack font fallbacks for crisp CJK rendering across Linux, macOS, and Windows</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.12" date="2026-11-30">
       <description>
         <p>Crow 0.8.12: Native PuTTY (.ppk) key support and numeric GUI font size selector.</p>
