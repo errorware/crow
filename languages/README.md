@@ -8,6 +8,7 @@ language, in one [Fluent](https://projectfluent.org/fluent/guide/) file.
 |---|---|---|
 | [`es.ftl`](es.ftl) | Español (Spanish) | complete |
 | [`ja.ftl`](ja.ftl) | 日本語 (Japanese) | complete |
+| [`zh-Hans.ftl`](zh-Hans.ftl) | 简体中文 (Simplified Chinese) | complete |
 
 ## Install one
 

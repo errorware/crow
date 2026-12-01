@@ -602,12 +602,20 @@ pub fn update_theme_font_size(gui_font_size: f32, cx: &mut App) {
     Theme::sync_base(cx);
 }
 
-/// The language pack's own font (its `### font:` line), tried after Crow's
-/// for the characters JetBrains Mono doesn't have: CJK, Arabic, Thai…
-/// Without one the system's fallback fonts are used.
+/// The language pack's own font(s) (its `### font:` line, comma-separated),
+/// tried after Crow's for the characters JetBrains Mono doesn't have: CJK,
+/// Arabic, Thai… Without one the system's fallback fonts are used.
 pub fn language_font<E: Styled>(mut element: E) -> E {
     if let Some(font) = crate::i18n::current().info.font.clone() {
-        element.text_style().font_fallbacks = Some(FontFallbacks::from_fonts(vec![font]));
+        let fonts: Vec<String> = font
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        if !fonts.is_empty() {
+            element.text_style().font_fallbacks = Some(FontFallbacks::from_fonts(fonts));
+        }
     }
     element
 }

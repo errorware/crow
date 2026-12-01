@@ -87,7 +87,7 @@ Multi-server changes preview what they'll do, run one server at a time, and stop
 Timeouts, auto-lock, retention, appearance, cloud providers, AI providers ("Clankers": Anthropic or OpenAI-compatible), background image, font size and language.
  
 ### Languages
-English by default. A language pack is a single `.ftl` file in `~/.config/crow/languages/`. Spanish and Japanese ship in [`languages/`](languages/); see [`languages/README.md`](languages/README.md) to write one.
+English by default. A language pack is a single `.ftl` file in `~/.config/crow/languages/`. Spanish, Japanese, and Simplified Chinese ship in [`languages/`](languages/); see [`languages/README.md`](languages/README.md) to write one.
  
 ---
  
@@ -136,7 +136,7 @@ crow/
 │   ├── crow-provider-linode/    # Linode API v4
 │   └── crow-provider-upcloud/   # UpCloud API 1.3
 ├── assets/                      # icons, flags, distro logos, fonts (each with its license), i18n/en.ftl
-├── languages/                   # language packs (Spanish, Japanese) and how to write one
+├── languages/                   # language packs (Spanish, Japanese, Simplified Chinese) and how to write one
 └── docs/
 ```
  
