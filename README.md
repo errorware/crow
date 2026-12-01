@@ -10,7 +10,7 @@
   <a href="https://github.com/errorware/crow/actions/workflows/rust.yml"><img src="https://github.com/errorware/crow/actions/workflows/rust.yml/badge.svg" alt="Rust"></a>
 </p>
 <p align="center">
- <a href="https://devhunt.org/tool/crow" target="_blank" title="Crow on DevHunt"><img src="https://devhunt.org/badge/crow.svg" alt="Crow - Featured on DevHunt" width="220" height="54" /></a>
+<a href="https://devhunt.org/tool/crow" target="_blank" title="Crow on DevHunt"><img src="https://devhunt.org/badge/crow.svg?theme=light" alt="Crow - Featured on DevHunt" width="220" height="54" /></a>
 </p>
 <p align="center">
   <a href="#overview">Overview</a> •
