@@ -23,6 +23,7 @@ pub mod config;
 pub mod dr;
 pub mod containers;
 pub mod dokku;
+pub mod fleet_csv;
 pub mod geoip;
 pub mod incident;
 pub mod host;

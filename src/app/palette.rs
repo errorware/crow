@@ -78,6 +78,8 @@ impl CrowApp {
         }
         let action = |label: &str, keywords: &str, a: Action| Entry { category: t!("app-palette-action"), label: label.into(), hint: String::new(), keywords: keywords.into(), target: Target::Action(a) };
         out.push(action(t!("app-palette-add-a-server"), "enroll onboard new ssh", Action::AddServer));
+        out.push(action(t!("app-palette-import-servers-csv"), "csv bulk import hosts spreadsheet excel", Action::ImportServersCsv));
+        out.push(action(t!("app-palette-export-servers-csv"), "csv bulk export hosts backup spreadsheet excel", Action::ExportServersCsv));
         if let Some(label) = self.lab_label() {
             out.push(action(label, "multipass vm launch container podman lab", Action::LocalLab));
         }
@@ -243,6 +245,8 @@ impl CrowApp {
                 self.set_settings_section(SettingsSection::Keys, cx);
             }
             Target::Action(Action::AddServer) => self.start_onboarding(cx),
+            Target::Action(Action::ImportServersCsv) => self.import_servers_csv(cx),
+            Target::Action(Action::ExportServersCsv) => self.export_servers_csv(cx),
             Target::Action(Action::LocalLab) => {
                 self.set_screen(Screen::Fleet, cx);
                 if !self.local_lab.show_modal {

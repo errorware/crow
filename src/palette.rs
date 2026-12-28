@@ -43,6 +43,8 @@ pub enum Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     AddServer,
+    ImportServersCsv,
+    ExportServersCsv,
     LocalLab,
     CheckPosture,
     Reconnect,

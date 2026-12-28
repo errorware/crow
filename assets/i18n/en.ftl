@@ -3279,6 +3279,20 @@ security-stance-portable-open-warning = Portable / custom data directory mode is
 settings-portable-mode-badge = PORTABLE MODE
 settings-custom-data-dir-badge = CUSTOM DATA DIR
 settings-portable-storage-note = Configuration, vault database, plugins, and local data are stored in this directory instead of the OS default location.
+fleet-csv-import-btn = IMPORT CSV
+fleet-csv-export-btn = EXPORT CSV
+fleet-csv-choose-file = Choose a CSV file of servers to import
+fleet-csv-nothing-to-export = No SSH servers to export.
+fleet-csv-exported = Exported { $count } server(s) to { $file }
+fleet-csv-export-failed = Export failed: { $err }
+fleet-csv-read-failed = Could not read CSV file: { $err }
+fleet-csv-parse-failed = Invalid CSV: { $err }
+fleet-csv-imported-count = Imported { $count } server(s)
+fleet-csv-skipped-duplicates = { $count } duplicate(s) skipped
+fleet-csv-invalid-rows = { $count } invalid row(s) skipped
+fleet-csv-password-column-ignored = Password column ignored (Crow never stores passwords)
+app-palette-import-servers-csv = Import servers from CSV
+app-palette-export-servers-csv = Export servers to CSV
 
 ## security-sshd-passwords
 security-sshd-passwords-a-fresh-key-login-works = ✓ A fresh key login works.

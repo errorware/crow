@@ -49,6 +49,36 @@ pub fn fleet_view_tabs(fleet: &FleetState, app: Entity<CrowApp>) -> impl IntoEle
                 .text_color(text_dimmer())
                 .child(notice.clone())
         }))
+        .child({
+            let app = app.clone();
+            div()
+                .id("fleet-btn-import-csv")
+                .px(px(8.0))
+                .py(px(3.0))
+                .border_1()
+                .border_color(border_default())
+                .text_color(text_secondary())
+                .text_size(font_px(10.0))
+                .cursor_pointer()
+                .hover(|s| s.bg(bg_row_hover()).text_color(text_primary()))
+                .on_click(move |_ev, _window, cx| app.update(cx, |this, cx| this.import_servers_csv(cx)))
+                .child(t!("fleet-csv-import-btn"))
+        })
+        .child({
+            let app = app.clone();
+            div()
+                .id("fleet-btn-export-csv")
+                .px(px(8.0))
+                .py(px(3.0))
+                .border_1()
+                .border_color(border_default())
+                .text_color(text_secondary())
+                .text_size(font_px(10.0))
+                .cursor_pointer()
+                .hover(|s| s.bg(bg_row_hover()).text_color(text_primary()))
+                .on_click(move |_ev, _window, cx| app.update(cx, |this, cx| this.export_servers_csv(cx)))
+                .child(t!("fleet-csv-export-btn"))
+        })
 }
 
 fn tab_chip(id: &'static str, label: &str, is_on: bool, on_click: impl Fn(&mut App) + 'static) -> impl IntoElement {
