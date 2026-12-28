@@ -1,10 +1,11 @@
 pub mod deploy;
+pub mod pem;
 pub mod ppk;
 
 use std::path::{Path, PathBuf};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey, PublicKey};
+use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
 
 pub use crate::vault::{SshKeyGroup, SshKeyRecord, SshScanPath};
 
@@ -187,11 +188,10 @@ pub fn scan_directory(dir_path: &Path, enrolled_keys: &[SshKeyRecord]) -> Vec<Di
         .filter(|p| p.is_file())
         .collect();
 
-    // 1. Process all .pub files first
-    for path in entries.iter().filter(|p| p.extension().map_or(false, |ext| ext == "pub")) {
+    // 1. Process all .pub files first (OpenSSH single-line and RFC 4716 SSH2 from PuTTYgen)
+    for path in entries.iter().filter(|p| p.extension().map_or(false, |ext| ext.eq_ignore_ascii_case("pub"))) {
         if let Ok(content) = std::fs::read_to_string(path) {
-            let line = content.lines().find(|l| !l.trim().is_empty() && !l.starts_with('#')).unwrap_or("").trim();
-            if let Ok(pub_key) = PublicKey::from_openssh(line) {
+            if let Some((pub_key, line)) = pem::parse_public_key_file_str(&content) {
                 let fingerprint = pub_key.fingerprint(HashAlg::Sha256).to_string();
                 if seen_fps.contains(&fingerprint) {
                     continue;
@@ -238,44 +238,45 @@ pub fn scan_directory(dir_path: &Path, enrolled_keys: &[SshKeyRecord]) -> Vec<Di
         }
     }
 
-    // 2. Process private key files without .pub counterpart
-    for path in entries.iter().filter(|p| p.extension().map_or(true, |ext| ext != "pub")) {
+    // 2. Process private key files without .pub counterpart (any filename: OpenSSH, PKCS#1 RSA PEM, SEC1 EC PEM, PKCS#8 PEM)
+    for path in entries.iter().filter(|p| {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if ext.eq_ignore_ascii_case("pub") || ext.eq_ignore_ascii_case("ppk") {
+            return false;
+        }
+        let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        !matches!(
+            name,
+            "known_hosts" | "known_hosts.old" | "config" | "authorized_keys" | "authorized_keys2" | "environment" | "rc"
+        )
+    }) {
         let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        if file_name.starts_with("id_") || file_name.ends_with(".pem") || file_name.ends_with(".key") {
-            if let Ok(priv_key) = PrivateKey::read_openssh_file(path) {
-                let pub_key = priv_key.public_key();
-                let fingerprint = pub_key.fingerprint(HashAlg::Sha256).to_string();
-                if seen_fps.contains(&fingerprint) {
-                    continue;
-                }
-                seen_fps.insert(fingerprint.clone());
-
-                let algo_str = format_algorithm_label(&pub_key.algorithm());
-                let comment = if priv_key.comment().is_empty() {
-                    None
-                } else {
-                    Some(priv_key.comment().to_string())
-                };
-
-                let pub_key_str = pub_key.to_openssh().unwrap_or_default();
-                let enrolled = enrolled_keys.iter().find(|k| k.fingerprint == fingerprint);
-                let is_enrolled = enrolled.is_some();
-                let enrolled_id = enrolled.map(|k| k.id.clone());
-
-                let suggested_name = file_name.to_string();
-
-                results.push(DiscoveredKey {
-                    file_path: path.display().to_string(),
-                    public_key: pub_key_str,
-                    fingerprint,
-                    algorithm: algo_str,
-                    comment,
-                    has_private_key: true,
-                    is_enrolled,
-                    enrolled_id,
-                    suggested_name,
-                });
+        if let Some((pub_key, comment)) = pem::extract_public_key_from_private_file(path) {
+            let fingerprint = pub_key.fingerprint(HashAlg::Sha256).to_string();
+            if seen_fps.contains(&fingerprint) {
+                continue;
             }
+            seen_fps.insert(fingerprint.clone());
+
+            let algo_str = format_algorithm_label(&pub_key.algorithm());
+            let pub_key_str = pub_key.to_openssh().unwrap_or_default();
+            let enrolled = enrolled_keys.iter().find(|k| k.fingerprint == fingerprint);
+            let is_enrolled = enrolled.is_some();
+            let enrolled_id = enrolled.map(|k| k.id.clone());
+
+            let suggested_name = file_name.to_string();
+
+            results.push(DiscoveredKey {
+                file_path: path.display().to_string(),
+                public_key: pub_key_str,
+                fingerprint,
+                algorithm: algo_str,
+                comment,
+                has_private_key: true,
+                is_enrolled,
+                enrolled_id,
+                suggested_name,
+            });
         }
     }
 
@@ -437,6 +438,7 @@ pub fn generate_keypair(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ssh_key::PublicKey;
 
     /// ERR-108 / ERR-115: 0600 from the start, never over an existing key,
     /// and a file name can't leave the folder.
@@ -557,5 +559,128 @@ Private-MAC: 0000000000000000000000000000000000000000\n";
         assert_eq!(expand_tilde("~\\.ssh"), expanded);
         let contracted = contract_tilde(&expanded);
         assert_eq!(contracted, "~/.ssh");
+    }
+
+    #[test]
+    fn test_scan_directory_finds_arbitrary_named_openssh_and_pem_keys() {
+        use base64::Engine;
+        use ssh_key::{EcdsaCurve, PrivateKey};
+
+        let temp_dir = std::env::temp_dir().join(format!("crow_test_putty_openssh_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let mut rng = ssh_key::rand_core::OsRng;
+
+        // 1. Ed25519 modern OpenSSH with arbitrary filename and Windows CRLF line endings
+        let ed = PrivateKey::random(&mut rng, Algorithm::Ed25519).unwrap();
+        let ed_fp = ed.public_key().fingerprint(HashAlg::Sha256).to_string();
+        let ed_pem = ed.to_openssh(LineEnding::CRLF).unwrap();
+        std::fs::write(temp_dir.join("my_putty_ed25519"), ed_pem.as_bytes()).unwrap();
+
+        // 2. ECDSA nistp256 modern OpenSSH with arbitrary filename
+        let ec = PrivateKey::random(&mut rng, Algorithm::Ecdsa { curve: EcdsaCurve::NistP256 }).unwrap();
+        let ec_fp = ec.public_key().fingerprint(HashAlg::Sha256).to_string();
+        let ec_pem = ec.to_openssh(LineEnding::CRLF).unwrap();
+        std::fs::write(temp_dir.join("work_ecdsa_new"), ec_pem.as_bytes()).unwrap();
+
+        // 3. RSA modern OpenSSH with arbitrary filename
+        let rsa_pair = ssh_key::private::RsaKeypair::random(&mut rng, 2048).unwrap();
+        let rsa_key = PrivateKey::from(rsa_pair);
+        let rsa_fp = rsa_key.public_key().fingerprint(HashAlg::Sha256).to_string();
+        std::fs::write(temp_dir.join("work_rsa_new"), rsa_key.to_openssh(LineEnding::CRLF).unwrap().as_bytes()).unwrap();
+
+        // 4. Legacy SEC1 EC PEM (-----BEGIN EC PRIVATE KEY-----) with CRLF, as PuTTYgen exports
+        let ec2 = PrivateKey::random(&mut rng, Algorithm::Ecdsa { curve: EcdsaCurve::NistP256 }).unwrap();
+        let ec2_fp = ec2.public_key().fingerprint(HashAlg::Sha256).to_string();
+        let sec1_point = match ec2.public_key().key_data() {
+            ssh_key::public::KeyData::Ecdsa(k) => k.as_sec1_bytes().to_vec(),
+            _ => unreachable!(),
+        };
+        // Minimal valid SEC1 DER: SEQUENCE { INTEGER 1, OCTET STRING (32 dummy bytes), [1] { BIT STRING (0x00 || point) } }
+        let mut bit_str = vec![0x03, (sec1_point.len() + 1) as u8, 0x00];
+        bit_str.extend_from_slice(&sec1_point);
+        let mut ctx1 = vec![0xa1, bit_str.len() as u8];
+        ctx1.extend_from_slice(&bit_str);
+        let mut body = vec![0x02, 0x01, 0x01, 0x04, 0x20];
+        body.extend_from_slice(&[0x11u8; 32]);
+        body.extend_from_slice(&ctx1);
+        let mut der = vec![0x30, body.len() as u8];
+        der.extend_from_slice(&body);
+        let ec2_pem = format!(
+            "-----BEGIN EC PRIVATE KEY-----\r\n{}\r\n-----END EC PRIVATE KEY-----\r\n",
+            base64::engine::general_purpose::STANDARD.encode(&der)
+        );
+        std::fs::write(temp_dir.join("putty_ecdsa_legacy"), ec2_pem).unwrap();
+
+        // 5. RFC 4716 SSH2 public key file (PuTTYgen "Save public key")
+        let ssh2_k = PrivateKey::random(&mut rng, Algorithm::Ed25519).unwrap();
+        let ssh2_fp = ssh2_k.public_key().fingerprint(HashAlg::Sha256).to_string();
+        let ssh2_wire = ssh2_k.public_key().to_bytes().unwrap();
+        let ssh2_pub = format!(
+            "---- BEGIN SSH2 PUBLIC KEY ----\r\nComment: \"putty-exported\"\r\n{}\r\n---- END SSH2 PUBLIC KEY ----\r\n",
+            base64::engine::general_purpose::STANDARD.encode(&ssh2_wire)
+        );
+        std::fs::write(temp_dir.join("putty_saved.pub"), ssh2_pub).unwrap();
+
+        // Non-key files should be ignored cleanly
+        std::fs::write(temp_dir.join("known_hosts"), "example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4\n").unwrap();
+        std::fs::write(temp_dir.join("notes.txt"), "not a key").unwrap();
+
+        let discovered = scan_directory(&temp_dir, &[]);
+        let fps: Vec<&str> = discovered.iter().map(|k| k.fingerprint.as_str()).collect();
+        assert!(fps.contains(&ed_fp.as_str()), "missing arbitrary-named Ed25519 OpenSSH key");
+        assert!(fps.contains(&ec_fp.as_str()), "missing arbitrary-named ECDSA OpenSSH key");
+        assert!(fps.contains(&rsa_fp.as_str()), "missing arbitrary-named RSA OpenSSH key");
+        assert!(fps.contains(&ec2_fp.as_str()), "missing legacy SEC1 EC PEM key");
+        assert!(fps.contains(&ssh2_fp.as_str()), "missing RFC 4716 SSH2 .pub key");
+        assert_eq!(discovered.len(), 5);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_real_ssh_keygen_pem_rsa_and_ecdsa_match_public_keys() {
+        let temp_dir = std::env::temp_dir().join(format!("crow_test_real_pem_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let gen = |args: &[&str]| {
+            std::process::Command::new("ssh-keygen")
+                .args(args)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        };
+        if !gen(&["-t", "rsa", "-b", "2048", "-m", "PEM", "-N", "", "-f", temp_dir.join("putty_rsa").to_str().unwrap(), "-q"]) {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return;
+        }
+        assert!(gen(&["-t", "ecdsa", "-b", "256", "-m", "PEM", "-N", "", "-f", temp_dir.join("putty_ecdsa").to_str().unwrap(), "-q"]));
+        assert!(gen(&["-t", "rsa", "-b", "2048", "-m", "PKCS8", "-N", "", "-f", temp_dir.join("putty_pkcs8").to_str().unwrap(), "-q"]));
+        assert!(gen(&["-t", "ed25519", "-N", "test-passphrase", "-f", temp_dir.join("putty_ed_enc").to_str().unwrap(), "-q"]));
+
+        // Read expected fingerprints from generated .pub files, then delete .pub files
+        // so scan_directory must parse the private PEM files directly (just like PuTTYgen exports).
+        let mut expected_fps = Vec::new();
+        for name in ["putty_rsa", "putty_ecdsa", "putty_pkcs8", "putty_ed_enc"] {
+            let pub_path = temp_dir.join(format!("{name}.pub"));
+            let pub_str = std::fs::read_to_string(&pub_path).unwrap();
+            let fp = PublicKey::from_openssh(pub_str.trim()).unwrap().fingerprint(HashAlg::Sha256).to_string();
+            expected_fps.push((name, fp));
+            std::fs::remove_file(&pub_path).unwrap();
+        }
+
+        let discovered = scan_directory(&temp_dir, &[]);
+        assert_eq!(discovered.len(), 4, "expected all 4 private keys without .pub files: {discovered:?}");
+        for (name, fp) in expected_fps {
+            assert!(
+                discovered.iter().any(|k| k.fingerprint == fp && k.has_private_key),
+                "missing or mismatched fingerprint for {name} ({fp})"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }
