@@ -3275,6 +3275,10 @@ security-stance-provider-can-power-servers-or = { $action_capable_accounts } pro
     } can power servers or take snapshots, usable by anyone at this session.
 security-stance-auto-lock-is-off-once = Auto-lock is off: once unlocked, Crow stays unlocked until you lock it or quit.
 security-stance-auto-lock-is-minutes-an = Auto-lock is { $auto_lock_minutes } minutes: an unattended, unlocked Crow stays usable that long.
+security-stance-portable-open-warning = Portable / custom data directory mode is active, but Open stance stores the vault key in this computer's OS keyring. Stored secrets won't travel to another computer until you switch to Locked stance.
+settings-portable-mode-badge = PORTABLE MODE
+settings-custom-data-dir-badge = CUSTOM DATA DIR
+settings-portable-storage-note = Configuration, vault database, plugins, and local data are stored in this directory instead of the OS default location.
 
 ## security-sshd-passwords
 security-sshd-passwords-a-fresh-key-login-works = ✓ A fresh key login works.

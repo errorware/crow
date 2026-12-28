@@ -198,6 +198,7 @@ impl CrowApp {
             plaintext_ai_keys: self.plaintext_ai_keys,
             auto_lock_minutes: self.auto_lock_minutes(),
             action_capable_accounts,
+            portable: crate::platform::has_custom_storage(),
         })
     }
 

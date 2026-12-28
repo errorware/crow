@@ -50,8 +50,6 @@ mod workflows;
 use app::CrowApp;
 
 fn main() {
-    crate::sandbox::share_native_folders();
-    crate::update::cleanup_old_binary();
     // Started by ssh as its askpass helper during a password bootstrap
     // (host::bootstrap): answer the prompt and exit, no window.
     if let Ok(sock) = std::env::var(host::bootstrap::ASKPASS_SOCK_ENV) {
@@ -59,22 +57,56 @@ fn main() {
         std::process::exit(host::bootstrap::askpass_main(&sock, &prompt));
     }
 
+    // Resolve `--portable`, `--data-dir <PATH>`, `CROW_DATA_DIR`, or a `portable`
+    // marker alongside the executable before anything touches config/vault paths.
+    let raw_args: Vec<String> = std::env::args().collect();
+    let args = match platform::init_storage_mode(&raw_args) {
+        Ok(remaining) => remaining,
+        Err(err) => {
+            platform::attach_parent_console();
+            eprintln!("crow: {err}");
+            std::process::exit(2);
+        }
+    };
+
+    crate::sandbox::share_native_folders();
+    crate::update::cleanup_old_binary();
+
+    let first_arg = args.get(1).map(String::as_str);
+    if matches!(first_arg, Some("-h" | "--help")) {
+        platform::attach_parent_console();
+        println!("Crow — Native Linux Server Manager over SSH");
+        println!();
+        println!("USAGE:");
+        println!("  crow [OPTIONS]");
+        println!();
+        println!("OPTIONS:");
+        println!("  --portable                Store config, vault, and data in a `data/` folder next to the executable");
+        println!("  --data-dir <PATH>         Store config, vault, and data in a custom directory (or set CROW_DATA_DIR)");
+        println!("  --daemon                  Run the local background telemetry agent");
+        println!("  --daemon-once             Run one background telemetry cycle and exit");
+        println!("  --check-plugin <DIR>      Validate a plugin folder");
+        println!("  --check-language <FILE>   Validate a Fluent (.ftl) language pack");
+        println!("  -h, --help                Show this help");
+        println!();
+        println!("Tip: placing a `portable` file (or folder) next to the executable enables portable mode automatically.");
+        std::process::exit(0);
+    }
+
     // `crow --check-language es.ftl`: how a language pack fares against
     // English, for the people who write them.
-    let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(String::as_str) == Some("--check-language") {
+    if first_arg == Some("--check-language") {
         platform::attach_parent_console();
         std::process::exit(i18n::pack::check_file_main(args.get(2).map(String::as_str)));
     }
     // `crow --check-plugin DIR`: what a plugin declares, and whether Crow
     // would load it (ERR-176).
-    if args.get(1).map(String::as_str) == Some("--check-plugin") {
+    if first_arg == Some("--check-plugin") {
         platform::attach_parent_console();
         std::process::exit(plugin_host::check::check_dir_main(args.get(2).map(String::as_str)));
     }
     // `crow --daemon` / `crow --daemon-once` (aliases `--agent`, `--agent-once`, `--watch`):
     // headless local background telemetry and performance bottleneck monitor (ERR-207, ERR-226).
-    let first_arg = args.get(1).map(String::as_str);
     if matches!(first_arg, Some("--daemon" | "--agent" | "--watch")) {
         platform::attach_parent_console();
         std::process::exit(agent::agent_main(false));

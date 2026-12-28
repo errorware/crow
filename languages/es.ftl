@@ -4221,3 +4221,8 @@ unit-editor-no-history = Aún no hay cambios registrados para este servicio.
 
 
 
+
+security-stance-portable-open-warning = El modo portátil o directorio de datos personalizado está activo, pero el modo Abierto guarda la clave del almacén en el llavero de este equipo. Los secretos guardados no viajarán a otro equipo hasta que cambies al modo Bloqueado.
+settings-portable-mode-badge = MODO PORTÁTIL
+settings-custom-data-dir-badge = DIRECTORIO PERSONALIZADO
+settings-portable-storage-note = La configuración, la base de datos del almacén, los complementos y los datos locales se guardan en este directorio en lugar de la ubicación predeterminada del sistema.

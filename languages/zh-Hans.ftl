@@ -4130,3 +4130,8 @@ unit-editor-dry-run-verified = 试运行验证通过：{ $out }
 unit-editor-verification-failed = 验证失败：{ $err }
 unit-editor-history-title = { $unit } 的修订历史与一键回滚
 unit-editor-no-history = 此服务尚无已记录的更改。
+
+security-stance-portable-open-warning = 已启用便携模式或自定义数据目录，但开放模式会将保管库密钥保存在当前电脑的系统密钥环中。在切换到锁定模式之前，已保存的密钥不会随目录迁移到其他电脑。
+settings-portable-mode-badge = 便携模式
+settings-custom-data-dir-badge = 自定义数据目录
+settings-portable-storage-note = 配置、保管库数据库、插件和本地数据均存储在此目录中，而非系统默认位置。

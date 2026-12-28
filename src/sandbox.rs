@@ -29,7 +29,7 @@ pub fn flatpak() -> bool {
 /// in the app's own folder, as does the keyring library's, which reads
 /// XDG_DATA_HOME. Call first thing in `main`, before any thread starts.
 pub fn share_native_folders() {
-    if !flatpak() {
+    if !flatpak() || crate::platform::has_custom_storage() {
         return;
     }
     if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) {

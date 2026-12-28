@@ -17,7 +17,7 @@ pub const ATTRIBUTION: &str = "IP geolocation by DB-IP (db-ip.com), CC BY 4.0";
 const MAX_AGE: Duration = Duration::from_secs(35 * 24 * 3600);
 
 pub fn db_path() -> Option<PathBuf> {
-    Some(dirs::data_dir()?.join("crow").join("geoip").join("dbip-country-lite.mmdb"))
+    Some(crate::platform::crow_data_dir().join("geoip").join("dbip-country-lite.mmdb"))
 }
 
 /// DB-IP publishes `dbip-country-lite-YYYY-MM.mmdb.gz` monthly; early in a

@@ -20,7 +20,13 @@ use super::run::{fill, RunResult, Values, MAX_OUTPUT_BYTES};
 
 /// Where a plugin may write: its venv, caches, a HOME of its own.
 pub fn data_dir(id: &str) -> PathBuf {
-    dirs::data_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".local/share")).join("crow").join("plugins").join(id)
+    let subdir = if crate::platform::has_custom_storage() {
+        // Keep plugin runtime data separate from `<data_dir>/plugins/<id>` manifests/scripts.
+        "plugin-data"
+    } else {
+        "plugins"
+    };
+    crate::platform::crow_data_dir().join(subdir).join(id)
 }
 
 /// The paths a local action's placeholders stand for.

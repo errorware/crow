@@ -72,6 +72,8 @@ pub struct StanceInputs {
     pub auto_lock_minutes: i64,
     /// Provider accounts whose provider can act on servers (power, snapshots).
     pub action_capable_accounts: usize,
+    /// Running with a portable or custom data directory (`--portable`, `--data-dir`, `portable` marker).
+    pub portable: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -99,6 +101,9 @@ pub fn assess(i: &StanceInputs) -> StanceReport {
             if i.action_capable_accounts > 0 {
                 weak(t!("security-stance-provider-can-power-servers-or", action_capable_accounts = i.action_capable_accounts));
             }
+            if i.portable {
+                weak(t!("security-stance-portable-open-warning").into());
+            }
         }
         Stance::Locked => {
             if i.auto_lock_minutes == 0 {
@@ -116,7 +121,7 @@ mod tests {
     use super::*;
 
     fn inputs() -> StanceInputs {
-        StanceInputs { password_on: false, keyring: KeyringState::Ready, plaintext_ai_keys: false, auto_lock_minutes: 15, action_capable_accounts: 0 }
+        StanceInputs { password_on: false, keyring: KeyringState::Ready, plaintext_ai_keys: false, auto_lock_minutes: 15, action_capable_accounts: 0, portable: false }
     }
 
     #[test]
@@ -155,5 +160,16 @@ mod tests {
             let r = assess(&StanceInputs { password_on, plaintext_ai_keys: true, ..inputs() });
             assert!(r.findings.iter().any(|f| f.contains("plain text")));
         }
+    }
+
+    #[test]
+    fn portable_mode_warns_under_open_stance_only() {
+        let open = assess(&StanceInputs { portable: true, ..inputs() });
+        assert_eq!(open.stance, Stance::Open);
+        assert!(open.findings.iter().any(|f| f.contains("keyring")));
+
+        let locked = assess(&StanceInputs { password_on: true, portable: true, ..inputs() });
+        assert_eq!(locked.stance, Stance::Locked);
+        assert!(locked.findings.is_empty());
     }
 }

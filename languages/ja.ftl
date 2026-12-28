@@ -4155,3 +4155,8 @@ unit-editor-no-history = このサービスにはまだ変更履歴がありま�
 
 
 
+
+security-stance-portable-open-warning = ポータブルモードまたはカスタムデータディレクトリが有効ですが、オープンモードではボールト鍵がこのコンピュータのOSキーリングに保存されます。ロックモードに切り替えるまで、保存されたシークレットは別のコンピュータに引き継がれません。
+settings-portable-mode-badge = ポータブルモード
+settings-custom-data-dir-badge = カスタムデータディレクトリ
+settings-portable-storage-note = 設定、ボールトデータベース、プラグイン、ローカルデータはOSの既定の場所ではなく、このディレクトリに保存されます。

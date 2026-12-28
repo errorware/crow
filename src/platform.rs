@@ -10,11 +10,142 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
+
+/// Where Crow keeps its configuration, vault database, plugins, and local data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StorageMode {
+    /// Default OS location (`~/.config/crow` on Unix, `%APPDATA%\crow` on Windows).
+    Default,
+    /// Portable mode (`--portable` or a `portable` marker file/folder alongside the executable).
+    Portable(PathBuf),
+    /// Explicit custom data directory (`--data-dir <path>` or `CROW_DATA_DIR`).
+    Custom(PathBuf),
+}
+
+static STORAGE_MODE: OnceLock<StorageMode> = OnceLock::new();
+
+/// Parses global storage flags (`--portable`, `--data-dir <path>`, `--data-dir=<path>`),
+/// checks `CROW_DATA_DIR` and a `portable` marker next to the executable, stores the
+/// resolved [`StorageMode`] for the lifetime of the process, and returns the remaining
+/// CLI arguments (preserving `argv[0]`).
+pub fn init_storage_mode(args: &[String]) -> Result<Vec<String>, String> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let env_dir = std::env::var("CROW_DATA_DIR").ok();
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let (mode, remaining) = resolve_storage_mode(args, exe_dir.as_deref(), env_dir.as_deref(), &cwd)?;
+    let _ = STORAGE_MODE.set(mode);
+    Ok(remaining)
+}
+
+/// Pure resolver for [`init_storage_mode`] (unit-testable without mutating global state).
+///
+/// Precedence (highest to lowest):
+/// 1. `--data-dir <path>` / `--data-dir=<path>`
+/// 2. `--portable` (uses `<exe_dir>/data`)
+/// 3. `CROW_DATA_DIR` environment variable (non-empty)
+/// 4. `portable` marker next to the executable (`<exe_dir>/portable` directory uses itself;
+///    `<exe_dir>/portable` file uses `<exe_dir>/data`)
+/// 5. OS default directory
+pub fn resolve_storage_mode(
+    args: &[String],
+    exe_dir: Option<&Path>,
+    env_data_dir: Option<&str>,
+    cwd: &Path,
+) -> Result<(StorageMode, Vec<String>), String> {
+    let mut remaining = Vec::with_capacity(args.len());
+    if let Some(first) = args.first() {
+        remaining.push(first.clone());
+    }
+
+    let mut cli_data_dir: Option<String> = None;
+    let mut cli_portable = false;
+
+    let mut i = 1;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--portable" {
+            cli_portable = true;
+            i += 1;
+        } else if arg == "--data-dir" {
+            let Some(val) = args.get(i + 1) else {
+                return Err("--data-dir requires a directory path".to_string());
+            };
+            if val.trim().is_empty() || val.starts_with("--") {
+                return Err("--data-dir requires a directory path".to_string());
+            }
+            cli_data_dir = Some(val.clone());
+            i += 2;
+        } else if let Some(val) = arg.strip_prefix("--data-dir=") {
+            if val.trim().is_empty() {
+                return Err("--data-dir requires a directory path".to_string());
+            }
+            cli_data_dir = Some(val.to_string());
+            i += 1;
+        } else {
+            remaining.push(args[i].clone());
+            i += 1;
+        }
+    }
+
+    let resolve_path = |raw: &str| -> PathBuf {
+        let expanded = crate::keys::expand_tilde(raw.trim());
+        if expanded.is_absolute() {
+            expanded
+        } else {
+            cwd.join(expanded)
+        }
+    };
+
+    let mode = if let Some(dir) = cli_data_dir {
+        StorageMode::Custom(resolve_path(&dir))
+    } else if cli_portable {
+        let base = exe_dir.unwrap_or(cwd);
+        StorageMode::Portable(base.join("data"))
+    } else if let Some(env_val) = env_data_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        StorageMode::Custom(resolve_path(env_val))
+    } else if let Some(base) = exe_dir {
+        let marker = base.join("portable");
+        if marker.is_dir() {
+            StorageMode::Portable(marker)
+        } else if marker.is_file() {
+            StorageMode::Portable(base.join("data"))
+        } else {
+            StorageMode::Default
+        }
+    } else {
+        StorageMode::Default
+    };
+
+    Ok((mode, remaining))
+}
+
+/// Active storage mode for this Crow process.
+pub fn storage_mode() -> &'static StorageMode {
+    STORAGE_MODE.get_or_init(|| StorageMode::Default)
+}
+
+/// Whether Crow is running in portable mode (`--portable` or `portable` marker).
+pub fn is_portable_mode() -> bool {
+    matches!(storage_mode(), StorageMode::Portable(_))
+}
+
+/// Whether Crow is using a portable or custom data directory instead of the default OS path.
+pub fn has_custom_storage() -> bool {
+    !matches!(storage_mode(), StorageMode::Default)
+}
 
 /// Crow's unified configuration & state directory:
-/// - Windows: `%APPDATA%\crow`
-/// - Linux / macOS: `~/.config/crow` (also shared with Flatpak via `sandbox::share_native_folders`)
+/// - Portable / custom mode: the configured data directory
+/// - Windows default: `%APPDATA%\crow`
+/// - Linux / macOS default: `~/.config/crow` (also shared with Flatpak via `sandbox::share_native_folders`)
 pub fn crow_config_dir() -> PathBuf {
+    match storage_mode() {
+        StorageMode::Portable(p) | StorageMode::Custom(p) => return p.clone(),
+        StorageMode::Default => {}
+    }
     #[cfg(windows)]
     {
         dirs::config_dir()
@@ -32,6 +163,19 @@ pub fn crow_config_dir() -> PathBuf {
             PathBuf::from(".crow")
         }
     }
+}
+
+/// Crow's local data directory (GeoIP database, plugin runtime folders):
+/// - Portable / custom mode: the configured data directory (self-contained)
+/// - Default: OS data directory (`~/.local/share/crow` on Linux, `~/Library/Application Support/crow` on macOS, `%APPDATA%\crow` on Windows)
+pub fn crow_data_dir() -> PathBuf {
+    match storage_mode() {
+        StorageMode::Portable(p) | StorageMode::Custom(p) => return p.clone(),
+        StorageMode::Default => {}
+    }
+    dirs::data_dir()
+        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".local/share"))
+        .join("crow")
 }
 
 /// Current local OS account name (`USER` on Unix, `USERNAME` on Windows).
@@ -277,6 +421,59 @@ mod tests {
         let dir = crow_config_dir();
         assert_eq!(dir.file_name().and_then(|s| s.to_str()), Some("crow"));
         assert!(current_username().is_some());
+    }
+
+    #[test]
+    fn storage_mode_precedence_and_markers() {
+        let base = std::env::temp_dir().join(format!("crow_portable_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let exe_plain = base.join("plain");
+        let exe_file = base.join("with_file");
+        let exe_dir = base.join("with_dir");
+        std::fs::create_dir_all(&exe_plain).unwrap();
+        std::fs::create_dir_all(&exe_file).unwrap();
+        std::fs::write(exe_file.join("portable"), "").unwrap();
+        std::fs::create_dir_all(exe_dir.join("portable")).unwrap();
+
+        let cwd = base.join("cwd");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let argv = |xs: &[&str]| xs.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        // 1. Default when no flags, env, or marker
+        let (mode, rem) = resolve_storage_mode(&argv(&["crow"]), Some(&exe_plain), None, &cwd).unwrap();
+        assert_eq!(mode, StorageMode::Default);
+        assert_eq!(rem, argv(&["crow"]));
+
+        // 2. `portable` marker file -> <exe_dir>/data
+        let (mode, _) = resolve_storage_mode(&argv(&["crow"]), Some(&exe_file), None, &cwd).unwrap();
+        assert_eq!(mode, StorageMode::Portable(exe_file.join("data")));
+
+        // 3. `portable` marker directory -> <exe_dir>/portable
+        let (mode, _) = resolve_storage_mode(&argv(&["crow"]), Some(&exe_dir), None, &cwd).unwrap();
+        assert_eq!(mode, StorageMode::Portable(exe_dir.join("portable")));
+
+        // 4. CROW_DATA_DIR overrides portable marker
+        let (mode, _) = resolve_storage_mode(&argv(&["crow"]), Some(&exe_file), Some("rel_env"), &cwd).unwrap();
+        assert_eq!(mode, StorageMode::Custom(cwd.join("rel_env")));
+
+        // 5. --portable overrides CROW_DATA_DIR and strips flag before subcommand
+        let (mode, rem) = resolve_storage_mode(&argv(&["crow", "--portable", "--daemon-once"]), Some(&exe_plain), Some("rel_env"), &cwd).unwrap();
+        assert_eq!(mode, StorageMode::Portable(exe_plain.join("data")));
+        assert_eq!(rem, argv(&["crow", "--daemon-once"]));
+
+        // 6. --data-dir overrides --portable (both separate and = forms)
+        let (mode, rem) = resolve_storage_mode(&argv(&["crow", "--portable", "--data-dir", "my-vault", "--daemon"]), Some(&exe_plain), None, &cwd).unwrap();
+        assert_eq!(mode, StorageMode::Custom(cwd.join("my-vault")));
+        assert_eq!(rem, argv(&["crow", "--daemon"]));
+
+        let (mode, _) = resolve_storage_mode(&argv(&["crow", "--data-dir=alt-vault"]), Some(&exe_plain), None, &cwd).unwrap();
+        assert_eq!(mode, StorageMode::Custom(cwd.join("alt-vault")));
+
+        // 7. Missing --data-dir value is an error
+        assert!(resolve_storage_mode(&argv(&["crow", "--data-dir"]), Some(&exe_plain), None, &cwd).is_err());
+        assert!(resolve_storage_mode(&argv(&["crow", "--data-dir="]), Some(&exe_plain), None, &cwd).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[cfg(windows)]

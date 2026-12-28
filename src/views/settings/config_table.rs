@@ -342,6 +342,48 @@ pub fn render_config_section(
                 .id("settings-rows-list")
                 .flex_1()
                 .overflow_y_scrollbar()
+                .children((section == SettingsSection::General && crate::platform::has_custom_storage()).then(|| {
+                    let is_portable = crate::platform::is_portable_mode();
+                    let dir_str = crate::platform::crow_config_dir().display().to_string();
+                    div()
+                        .m(px(14.0))
+                        .p(px(12.0))
+                        .bg(bg_panel())
+                        .border_1()
+                        .border_color(theme().ok.opacity(0.6))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .font_family(FONT_MONO)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(
+                                    crate::components::button::badge(theme().ok)
+                                        .text_size(font_px(9.5))
+                                        .child(if is_portable {
+                                            t!("settings-portable-mode-badge")
+                                        } else {
+                                            t!("settings-custom-data-dir-badge")
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(font_px(11.0))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(text_primary())
+                                        .child(dir_str),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(font_px(10.0))
+                                .text_color(text_muted())
+                                .child(t!("settings-portable-storage-note")),
+                        )
+                }))
                 .children((section == SettingsSection::Personalisation).then(|| personalisation_block(&fleet_background, app.clone())))
                 .children((section == SettingsSection::Personalisation).then(|| crate::views::settings::language::language_block(&settings.language, crate::i18n::current().code(), app.clone())))
                 .children((section == SettingsSection::Personalisation).then(|| crate::views::settings::time_zones::time_zones_block(config, clock, app.clone())))
@@ -391,6 +433,18 @@ pub fn render_config_section(
                                         .line_height(px(16.0))
                                         .child(t!("settings-config-table-without-a-password-anyone-using")),
                                 )
+                                .children(crate::platform::has_custom_storage().then(|| {
+                                    div()
+                                        .p(px(10.0))
+                                        .bg(theme().warn_bg)
+                                        .border_1()
+                                        .border_color(theme().warn.opacity(0.6))
+                                        .font_family(FONT_MONO)
+                                        .text_size(font_px(10.5))
+                                        .text_color(theme().warn)
+                                        .line_height(px(15.0))
+                                        .child(t!("security-stance-portable-open-warning"))
+                                }))
                                 .child(
                                     div()
                                         .flex()
