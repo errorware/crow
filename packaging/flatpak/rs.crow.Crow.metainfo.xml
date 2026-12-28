@@ -60,6 +60,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.14" date="2026-12-28">
+      <description>
+        <p>Crow 0.8.14: Portable mode, CSV bulk server import/export, and PuTTY-exported OpenSSH/PEM key discovery.</p>
+        <ul>
+          <li>Portable mode and custom data directory via --portable, --data-dir, CROW_DATA_DIR, or a portable marker alongside the executable, with an Open-stance portability warning (GH#13)</li>
+          <li>Bulk CSV server import and export from the Fleet bar and Command Palette, with Excel UTF-8 BOM, header aliases, jump host and key linking, and strict no-password storage (GH#12)</li>
+          <li>Discover arbitrary-named OpenSSH, legacy PKCS#1 RSA PEM, SEC1 EC PEM, PKCS#8 PEM, and RFC 4716 SSH2 keys exported by PuTTYgen (GH#11, ERR-262)</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.13" date="2026-12-01">
       <description>
         <p>Crow 0.8.13: Complete Simplified Chinese (zh-Hans) language pack and multi-font CJK fallback support.</p>
